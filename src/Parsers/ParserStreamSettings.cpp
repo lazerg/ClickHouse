@@ -130,7 +130,10 @@ std::optional<WatermarkSettings> parseWatermarkClause(IParser::Pos & pos, Expect
         const auto num_intervals = num_intervals_ast->as<ASTLiteral &>().value.safeGet<UInt64>();
         const auto idle_timeout_ns = static_cast<Int128>(num_intervals) * interval_kind.toAvgNanoseconds();
         if (idle_timeout_ns % 1'000'000 != 0 || idle_timeout_ns / 1'000'000 > std::numeric_limits<Int64>::max())
-            throw Exception(ErrorCodes::BAD_ARGUMENTS, "Watermark idle timeout {} {} is not a whole number of milliseconds in `Int64` range", num_intervals, interval_kind.toKeyword());
+            throw Exception(ErrorCodes::BAD_ARGUMENTS,
+                "Watermark idle timeout {} {} is not a whole number of milliseconds in `Int64` range",
+                num_intervals,
+                interval_kind.toKeyword());
         watermark.idle_timeout = std::chrono::milliseconds(static_cast<Int64>(idle_timeout_ns / 1'000'000));
     }
 
