@@ -31,6 +31,7 @@ protected:
     [[nodiscard]] bool useDefaultImplementationForNothing() const final { return function->useDefaultImplementationForNothing(); }
     [[nodiscard]] bool useDefaultImplementationForConstants() const final { return function->useDefaultImplementationForConstants(); }
     [[nodiscard]] bool useDefaultImplementationForLowCardinalityColumns() const final { return function->useDefaultImplementationForLowCardinalityColumns(); }
+    [[nodiscard]] bool canBeExecutedOnLowCardinalityColumns() const final { return function->canBeExecutedOnLowCardinalityColumns(); }
     [[nodiscard]] ColumnPtr executeForLowCardinalityResultImpl(
         const ColumnsWithTypeAndName & arguments, const DataTypePtr & result_type, size_t input_rows_count) const final
     {
@@ -124,6 +125,7 @@ public:
     }
 
     bool isStateful() const override { return function->isStateful(); }
+    bool isBlockDependent() const override { return function->isBlockDependent(arguments); }
     bool hasObservableSideEffects() const override { return function->hasObservableSideEffects(); }
     bool isSpatialPredicate() const override { return function->isSpatialPredicate(); }
     bool isBooleanValued() const override { return function->isBooleanValued(); }
@@ -134,6 +136,16 @@ public:
     bool isExpensive() const override { return function->isExpensive(); }
 
     bool isInjective(const ColumnsWithTypeAndName & sample_columns) const override;
+
+    const ComparisonParams * getComparisonParams() const override { return function->getComparisonParams(); }
+
+    bool isIdempotent(const ColumnsWithTypeAndName & sample_columns) const override;
+    bool isInvolution(const ColumnsWithTypeAndName & sample_columns) const override;
+
+    ColumnPtr getPossibleResults(const ColumnsWithTypeAndName & arguments_, size_t input_rows_count) const override
+    {
+        return function->getPossibleResults(arguments_, input_rows_count);
+    }
 
     ComparisonOrderDomain getComparisonOrderDomain() const override
     {
@@ -186,6 +198,8 @@ public:
     FunctionOverloadResolverPtr recreateOverloadResolver() const override;
 
 private:
+    bool canBeAppliedTwice(const ColumnsWithTypeAndName & sample_columns) const;
+
     std::shared_ptr<IFunction> function;
     DataTypes arguments;
     DataTypePtr result_type;
@@ -212,6 +226,7 @@ public:
     void checkAccessOnBuild() const override { function->checkAccessOnBuild(); }
     void checkArgumentsAccessOnBuild(const ColumnsWithTypeAndName & arguments) const override { function->checkArgumentsAccessOnBuild(arguments); }
     bool isStateful() const override { return function->isStateful(); }
+    bool isBlockDependent(const DataTypes & arguments) const override { return function->isBlockDependent(arguments); }
     bool isVariadic() const override { return function->isVariadic(); }
     bool isServerConstant() const override { return function->isServerConstant(); }
     bool isVolumeReducing() const override { return function->isVolumeReducing(); }

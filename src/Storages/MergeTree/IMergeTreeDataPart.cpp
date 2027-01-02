@@ -931,7 +931,8 @@ std::pair<DayNum, DayNum> IMergeTreeDataPart::getMinMaxDate() const
 {
     if (storage.minmax_idx_date_column_pos != -1 && getMinMaxIndex()->initialized && !info.isPatch())
     {
-        const auto & hyperrectangle = getMinMaxIndex()->hyperrectangle[storage.minmax_idx_date_column_pos];
+        const auto minmax_index = getMinMaxIndex();
+        const auto & hyperrectangle = minmax_index->hyperrectangle[storage.minmax_idx_date_column_pos];
         /// The range of a column without a file in the part is unknown, see `MergeTreePartMinMaxIndex::load`.
         if (hyperrectangle.left.isNull() || hyperrectangle.right.isNull())
             return {};
@@ -946,7 +947,8 @@ std::pair<time_t, time_t> IMergeTreeDataPart::getMinMaxTime() const
 {
     if (storage.minmax_idx_time_column_pos != -1 && getMinMaxIndex()->initialized && !info.isPatch())
     {
-        const auto & hyperrectangle = getMinMaxIndex()->hyperrectangle[storage.minmax_idx_time_column_pos];
+        const auto minmax_index = getMinMaxIndex();
+        const auto & hyperrectangle = minmax_index->hyperrectangle[storage.minmax_idx_time_column_pos];
         /// See `getMinMaxDate`.
         if (hyperrectangle.left.isNull() || hyperrectangle.right.isNull())
             return {};
@@ -1936,6 +1938,18 @@ bool IMergeTreeDataPart::mayHaveStatistics(const NameSet & columns) const
         packed_reader = statistics_reader.get();
     }
     return !getStatisticsFilesToLoad(columns, packed_reader).empty();
+}
+
+bool IMergeTreeDataPart::hasAnyStatistics() const
+{
+    if (checksums.has(String(ColumnsStatistics::FILENAME)))
+        return true;
+
+    /// The files are sorted by name, so the ones with the prefix are adjacent. The data of a column named `statistics_...` can be among them.
+    for (auto it = checksums.files.lower_bound(String(STATS_FILE_PREFIX)); it != checksums.files.end() && it->first.starts_with(STATS_FILE_PREFIX); ++it)
+        if (it->first.ends_with(STATS_FILE_SUFFIX))
+            return true;
+    return false;
 }
 
 std::optional<ColumnsStatistics> IMergeTreeDataPart::tryLoadStatisticsFromCache(const NameSet & required_columns, StatisticsCache * cache) const
@@ -4256,7 +4270,8 @@ std::vector<ColumnSize> IMergeTreeDataPart::getSubcolumnSizes(const NamesAndType
     for (const auto & subcolumn : subcolumns)
     {
         sizes.push_back(streams[i]->size);
-        subcolumns_streams_cache.set(subcolumn.name, std::make_shared<SubcolumnStreamsPtr>(streams[i++]));
+        subcolumns_streams_cache.set(subcolumn.name, std::make_shared<SubcolumnStreamsPtr>(streams[i]));
+        ++i;
     }
     return sizes;
 }
@@ -4319,7 +4334,10 @@ std::optional<std::vector<std::pair<String, ColumnSize>>> IMergeTreeDataPart::ge
         auto calculated = getSubcolumnSizes(subcolumns);
         size_t i = 0;
         for (const auto & subcolumn : subcolumns)
-            sizes.emplace_back(subcolumn.name, calculated[i++]);
+        {
+            sizes.emplace_back(subcolumn.name, calculated[i]);
+            ++i;
+        }
     }
     return sizes;
 }
